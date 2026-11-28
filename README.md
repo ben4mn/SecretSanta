@@ -1,38 +1,12 @@
-# Secret Santa
+# Foreman Secret Santa
 
-A simple but effective web application for coordinating Secret Santa gift exchanges. Add participants, set gift preferences and exclusions, then let the app handle random matching while ensuring no one gets themselves or excluded pairings. Email notifications keep the surprise intact while making sure everyone knows their assignment.
+The family gift exchange app at <https://4manss.com>: Face ID sign-in, a gift tag for everyone,
+sealed name draws, an unwrap on your phone, anonymous questions for your person, and the whole
+circle revealed on Christmas morning.
 
-## Features
-
-- Automated random matching algorithm
-- Exclusion rules for couples/families
-- Gift preference tracking
-- Email notification system
-- Mobile-friendly interface
-
-## Tech Stack
-
-React, Node.js
-
-## Getting Started
-
-### Prerequisites
-
-- Node.js 18+
-- npm
-
-### Installation
+The app lives in [`app/`](app/). See [`app/README.md`](app/README.md) to run it locally,
+deploy it, bootstrap the admin, and send invites.
 
 ```bash
-npm install
+cd app && npm install && npm run build && npm test
 ```
-
-### Running
-
-```bash
-npm start
-```
-
-## License
-
-MIT

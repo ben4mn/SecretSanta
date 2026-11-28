@@ -143,7 +143,7 @@ export function createApp(config, { db = openDb(config.dbPath), log = console } 
         else res.set('Cache-Control', 'no-cache');
       },
     }));
-    app.get(/^\/(?!api\/|uploads\/).*/, (req, res) => {
+    app.get(/^\/(?!api\/|uploads\/|dev\/).*/, (req, res) => {
       res.set('Cache-Control', 'no-cache').sendFile(path.join(config.clientDir, 'index.html'));
     });
   }

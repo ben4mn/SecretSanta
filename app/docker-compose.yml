@@ -1,0 +1,26 @@
+# Production on the Debian box: `docker compose up -d --build`
+# App listens on 127.0.0.1:3120 only; the public way in is the Cloudflare tunnel.
+services:
+  app:
+    build: .
+    image: foreman-secret-santa:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      DATA_DIR: /data
+    ports:
+      - "127.0.0.1:3120:3000"
+    volumes:
+      - ./data:/data
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
+    volumes:
+      - ./cloudflared.yml:/etc/cloudflared/config.yml:ro
+      - ${TUNNEL_CREDENTIALS_FILE}:/etc/cloudflared/credentials.json:ro
+    depends_on:
+      app:
+        condition: service_healthy

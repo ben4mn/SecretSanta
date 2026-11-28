@@ -1,0 +1,13 @@
+# Cloudflare Tunnel for 4manss.com. Credentials are mounted from ${TUNNEL_CREDENTIALS_FILE}.
+# DNS (once): cloudflared tunnel route dns da96336d-22a7-4133-9c89-2e84035d77f5 4manss.com
+#             cloudflared tunnel route dns da96336d-22a7-4133-9c89-2e84035d77f5 www.4manss.com
+tunnel: da96336d-22a7-4133-9c89-2e84035d77f5
+credentials-file: /etc/cloudflared/credentials.json
+
+ingress:
+  # Both hostnames reach the app; the app 301-redirects www to the apex.
+  - hostname: 4manss.com
+    service: http://app:3000
+  - hostname: www.4manss.com
+    service: http://app:3000
+  - service: http_status:404
