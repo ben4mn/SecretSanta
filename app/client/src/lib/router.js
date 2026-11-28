@@ -10,14 +10,16 @@ export function navigate(to, { replace = false } = {}) {
 }
 
 export function usePath() {
-  const [path, setPath] = useState(location.pathname);
+  // Re-render on query changes too (e.g. /workshop?tab=groups), but hand back only the
+  // pathname so route matching and keys stay stable.
+  const [, setUrl] = useState(location.pathname + location.search);
   useEffect(() => {
-    const update = () => setPath(location.pathname);
+    const update = () => setUrl(location.pathname + location.search);
     listeners.add(update);
     window.addEventListener('popstate', update);
     return () => { listeners.delete(update); window.removeEventListener('popstate', update); };
   }, []);
-  return path;
+  return location.pathname;
 }
 
 export function installLinkInterceptor() {
