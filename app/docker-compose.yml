@@ -15,7 +15,8 @@ services:
       - ./data:/data
 
   cloudflared:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2026.9.1
+    user: "0:0"
     restart: unless-stopped
     command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
     volumes:
@@ -24,3 +25,10 @@ services:
     depends_on:
       app:
         condition: service_healthy
+
+networks:
+  default:
+    ipam:
+      config:
+        # Debian's default Docker pools are exhausted; pin a free /24.
+        - subnet: ${DOCKER_SUBNET:-10.38.0.0/24}
