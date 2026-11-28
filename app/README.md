@@ -55,6 +55,9 @@ Covers the draw (exclusions, impossible draws, no self-matches, thousands of ran
 the passkey flow end to end (bootstrap, invite, join, sign out, sign in, re-issue, revoke) using
 the software authenticator, permissions (non-admins, non-members), and that giver-only data
 stays private (pairings sealed in the db, anonymous questions, "got it" marks, the circle).
+`test/members.test.js` covers browsing other members' tags, who can see a shipping address
+(the person, their Santa, admins), wishlist link validation, and that no pairing leaks through
+the members endpoints.
 
 ## Deploy (Debian box)
 
@@ -106,6 +109,9 @@ for good. Lost your phone later? Any admin can make you a fresh invite link from
 - Pairings are stored AES-256-GCM sealed with `PAIRING_KEY`. Admin screens show "drawn" and
   how many have unwrapped, never who has whom. **Break the seal** shows the list after you type
   the group's name, and it's written to Activity.
+- Everyone in a group can browse every other member's tag (`/group/<id>`). Your own person is
+  sealed "You're their Santa" and pinned first, but only once you've unwrapped them. A shipping
+  address is only ever sent to the person, their Santa and admins.
 - The circle opens for everyone on exchange day, or when you tick "Show everyone the whole circle".
 
 ## Notifications

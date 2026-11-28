@@ -31,7 +31,7 @@ export function TopBar({ back, title, children }) {
 }
 
 export function TabBar({ path, isAdmin }) {
-  const cur = (p) => (p === '/' ? path === '/' || path.startsWith('/gift') || path.startsWith('/circle') : path.startsWith(p)) ? 'page' : undefined;
+  const cur = (p) => (p === '/' ? path === '/' || path.startsWith('/gift') || path.startsWith('/circle') || path.startsWith('/group') : path.startsWith(p)) ? 'page' : undefined;
   return (
     <div class="tabs">
       <nav aria-label="Main">

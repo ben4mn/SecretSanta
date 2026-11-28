@@ -15,6 +15,36 @@ export function giftRoutes({ db, svc, limiters, requireUser }) {
     next();
   });
 
+  /** The tag as the person's own Santa sees it: adds "Ship to" and the Santa's private "got it" ticks. */
+  function santaTagOf(recipient, giverId) {
+    const bought = new Set(db.prepare('SELECT idea_id FROM bought WHERE giver_id = ?').all(giverId).map((b) => b.idea_id));
+    const tag = svc.tagOf(recipient);
+    tag.ideas = tag.ideas.map((i) => ({ ...i, gotIt: bought.has(i.id) }));
+    tag.shipTo = recipient.shipping_address || null;
+    return tag;
+  }
+
+  /**
+   * Where I stand in this group, for the members view.
+   *  - open: names not drawn yet, nobody is marked
+   *  - wrapped: drawn, but I haven't unwrapped mine (we don't spoil it here)
+   *  - unwrapped: drawn and unwrapped; my person is marked
+   *  - unmatched: drawn, but I'm not in the draw
+   */
+  function myStanding(req) {
+    if (!req.group.drawn_at) return { state: 'open', recipientId: null };
+    const pairing = svc.myPairing(req.group.id, req.person.id);
+    if (!pairing) return { state: 'unmatched', recipientId: null };
+    if (!pairing.unwrapped_at) return { state: 'wrapped', recipientId: null };
+    return { state: 'unwrapped', recipientId: pairing.recipient_id };
+  }
+
+  // Every other member's tag looks the same whatever the draw says: only my own person differs,
+  // and only to me. No field here depends on who anyone else gives to or receives from.
+  const memberTag = (person, standing) => (person.id === standing.recipientId
+    ? { ...santaTagOf(person, standing.me), isMyPerson: true }
+    : { ...svc.tagOf(person), isMyPerson: false });
+
   const needPairing = (req, res) => {
     const pairing = req.group.drawn_at && svc.myPairing(req.group.id, req.person.id);
     if (!pairing) { res.status(409).json({ error: 'Names haven’t been drawn yet.' }); return null; }
@@ -27,9 +57,7 @@ export function giftRoutes({ db, svc, limiters, requireUser }) {
     const pairing = needPairing(req, res);
     if (!pairing) return;
     const recipient = svc.getPerson(pairing.recipient_id);
-    const bought = new Set(db.prepare('SELECT idea_id FROM bought WHERE giver_id = ?').all(req.person.id).map((b) => b.idea_id));
-    const tag = recipient ? svc.tagOf(recipient) : null;
-    if (tag) tag.ideas = tag.ideas.map((i) => ({ ...i, gotIt: bought.has(i.id) }));
+    const tag = recipient ? santaTagOf(recipient, req.person.id) : null;
     const santa = svc.santaPairing(req.group.id, req.person.id);
     res.json({
       group: summary,
@@ -82,6 +110,23 @@ export function giftRoutes({ db, svc, limiters, requireUser }) {
     if (req.body?.gotIt) db.prepare('INSERT OR IGNORE INTO bought (idea_id, giver_id, at) VALUES (?, ?, ?)').run(idea.id, req.person.id, new Date().toISOString());
     else db.prepare('DELETE FROM bought WHERE idea_id = ? AND giver_id = ?').run(idea.id, req.person.id);
     res.json({ gotIt: !!req.body?.gotIt });
+  });
+
+  // Browse everyone's tags in a group I'm in.
+  r.get('/groups/:groupId/members', (req, res) => {
+    const standing = { ...myStanding(req), me: req.person.id };
+    const others = svc.membersOf(req.group.id).filter((m) => m.id !== req.person.id).map((m) => memberTag(m, standing));
+    others.sort((a, b) => (b.isMyPerson - a.isMyPerson) || a.name.localeCompare(b.name));
+    res.json({ group: svc.groupSummary(req.group, req.person.id), standing: standing.state, members: others });
+  });
+
+  r.get('/groups/:groupId/members/:personId', (req, res) => {
+    const person = svc.getPerson(req.params.personId);
+    // Only people who share this group: the param check already proved I'm in it.
+    if (!person || !svc.isMember(req.group.id, person.id)) return res.status(404).json({ error: 'That person isn’t in this exchange.' });
+    const standing = { ...myStanding(req), me: req.person.id };
+    const member = person.id === req.person.id ? { ...svc.tagOf(person), isMyPerson: false, isMe: true } : memberTag(person, standing);
+    res.json({ group: svc.groupSummary(req.group, req.person.id), standing: standing.state, member });
   });
 
   // The Christmas reveal: the whole circle, only once revealed.

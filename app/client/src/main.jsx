@@ -16,6 +16,7 @@ import { Home } from './screens/Home.jsx';
 import { MyTag } from './screens/MyTag.jsx';
 import { Gift } from './screens/Gift.jsx';
 import { Circle } from './screens/Circle.jsx';
+import { Members, Member } from './screens/Members.jsx';
 import { Workshop, PersonDetail, GroupDetail } from './screens/Workshop.jsx';
 
 const PUBLIC = [
@@ -29,6 +30,8 @@ const PRIVATE = [
   ['/me', (p, data) => <MyTag data={data} />],
   ['/gift/:id', (p) => <Gift groupId={p.id} />],
   ['/circle/:id', (p) => <Circle groupId={p.id} />],
+  ['/group/:id', (p) => <Members groupId={p.id} />],
+  ['/group/:id/:person', (p) => <Member groupId={p.id} personId={p.person} />],
   ['/workshop', () => <Workshop />, true],
   ['/workshop/people/:id', (p) => <PersonDetail id={p.id} />, true],
   ['/workshop/groups/:id', (p) => <GroupDetail id={p.id} />, true],

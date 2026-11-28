@@ -2,12 +2,14 @@
 import { newId, newToken, sha256, seal, open } from './lib/crypto.js';
 import { drawNames, DrawError } from './lib/draw.js';
 import { localDate, daysBetween, utcToZoned } from './lib/time.js';
+import { storeOf } from './lib/wishlist.js';
 
 export const INVITE_DAYS = 14;
 export const PROFILE_FIELDS = {
   name: 60, instagram: 31, about: 400,
   size_shirt: 30, size_pants: 30, size_shoe: 30, size_ring: 30,
   fav_colours: 200, fav_snacks: 200, fav_stores: 200, please_no: 300,
+  shipping_address: 400,
 };
 export const INSTAGRAM_RE = /^(?!.*\.\.)(?!\.)[a-zA-Z0-9._]{1,30}(?<!\.)$/;
 
@@ -27,7 +29,14 @@ export function createServices(db, config, notifier) {
       price: i.price, note: i.note, starred: !!i.starred,
     }));
 
-  /** The "gift tag": what a Santa sees about their person. */
+  const wishlistsOf = (personId) =>
+    db.prepare('SELECT * FROM wishlist_links WHERE person_id = ? ORDER BY position, created_at').all(personId)
+      .map((w) => ({ id: w.id, url: w.url, label: w.label, store: storeOf(w.url) }));
+
+  /**
+   * The "gift tag" anyone in a shared exchange may see. Deliberately has NO shipping address:
+   * add that only through shipTo/addressOf, for the person themselves, their Santa or an admin.
+   */
   function tagOf(p) {
     return {
       ...brief(p),
@@ -36,15 +45,26 @@ export function createServices(db, config, notifier) {
       favourites: { colours: p.fav_colours, snacks: p.fav_snacks, stores: p.fav_stores },
       pleaseNo: p.please_no,
       ideas: ideasOf(p.id),
+      wishlists: wishlistsOf(p.id),
     };
   }
+  /** The person's own view of their tag (adds the private address). */
+  const ownTagOf = (p) => ({ ...tagOf(p), address: p.shipping_address || null });
 
-  function completeness(p, ideaCount = ideasOf(p.id).length) {
+  const countsOf = (personId) => ({
+    ideas: db.prepare('SELECT COUNT(*) n FROM ideas WHERE person_id = ?').get(personId).n,
+    wishlists: db.prepare('SELECT COUNT(*) n FROM wishlist_links WHERE person_id = ?').get(personId).n,
+  });
+
+  /** 0-100. Gift ideas OR an outside wishlist covers "something to buy"; a list and an address top it up. */
+  function completeness(p, counts = countsOf(p.id)) {
     const parts = [
-      [!!p.photo, 20], [!!p.about, 20],
-      [!!(p.size_shirt || p.size_pants || p.size_shoe || p.size_ring), 15],
-      [!!(p.fav_colours || p.fav_snacks || p.fav_stores), 15],
-      [ideaCount > 0, 30],
+      [!!p.photo, 15], [!!p.about, 15],
+      [!!(p.size_shirt || p.size_pants || p.size_shoe || p.size_ring), 10],
+      [!!(p.fav_colours || p.fav_snacks || p.fav_stores), 10],
+      [counts.ideas > 0 || counts.wishlists > 0, 30],
+      [counts.wishlists > 0, 10],
+      [!!p.shipping_address, 10],
     ];
     return parts.reduce((s, [ok, w]) => s + (ok ? w : 0), 0);
   }
@@ -203,7 +223,7 @@ export function createServices(db, config, notifier) {
 
   return {
     notifier, sendInviteEmail,
-    log, getPerson, brief, tagOf, ideasOf, completeness, photoUrl,
+    log, getPerson, brief, tagOf, ownTagOf, ideasOf, wishlistsOf, countsOf, completeness, photoUrl,
     createInvite, findInvite, currentInviteUrl,
     getGroup, membersOf, isMember, exclusionsOf, isRevealed, groupSummary, groupsFor, milestone,
     pairingsOf, myPairing, santaPairing, runDraw, archiveMatches, threadOf,

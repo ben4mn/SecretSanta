@@ -1,20 +1,21 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { api, patch, post, del } from '../lib/api.js';
+import { api, patch, post, put, del } from '../lib/api.js';
 import { refreshMe } from '../store.js';
 import { paperFor } from '../lib/pattern.js';
 import { Avatar, BottomSheet, Field, AutoTextarea, TopBar, toast, firstName } from '../components/ui.jsx';
 import { IconCamera, IconDown, IconLink, IconPencil, IconPlus, IconStar, IconTrash, IconUp, IconTick } from '../components/icons.jsx';
 import { PhotoCropper } from '../components/PhotoCropper.jsx';
+import { StoreMark, STORE_NAMES, wishlistTitle, hostOf as hostOfUrl } from '../components/Wishlists.jsx';
 import { buzz } from '../lib/motion.js';
 
-const FIELDS = ['name', 'instagram', 'about', 'sizeShirt', 'sizePants', 'sizeShoe', 'sizeRing', 'favColours', 'favSnacks', 'favStores', 'pleaseNo'];
+const FIELDS = ['name', 'instagram', 'about', 'sizeShirt', 'sizePants', 'sizeShoe', 'sizeRing', 'favColours', 'favSnacks', 'favStores', 'pleaseNo', 'shippingAddress'];
 
 function fromMe(me) {
   return {
     name: me.name || '', instagram: me.instagram || '', about: me.about || '',
     sizeShirt: me.sizes.shirt || '', sizePants: me.sizes.pants || '', sizeShoe: me.sizes.shoe || '', sizeRing: me.sizes.ring || '',
     favColours: me.favourites.colours || '', favSnacks: me.favourites.snacks || '', favStores: me.favourites.stores || '',
-    pleaseNo: me.pleaseNo || '',
+    pleaseNo: me.pleaseNo || '', shippingAddress: me.address || '',
   };
 }
 
@@ -80,7 +81,7 @@ export function MyTag({ data }) {
       {welcome && (
         <div class="welcome-note on-table">
           <p class="hand">You’re in!</p>
-          <p>Now fill in your tag. Your Secret Santa will see all of it, so be helpful. Everything saves as you type.</p>
+          <p>Now fill in your tag. Everyone in your exchange can see it, so be helpful. Your address only goes to your Santa. Everything saves as you type.</p>
         </div>
       )}
 
@@ -132,7 +133,17 @@ export function MyTag({ data }) {
         </Field>
       </section>
 
+      <section class="sheet ship-sheet" aria-labelledby="ship-h">
+        <h2 id="ship-h">Ship to</h2>
+        <p class="small muted">Optional, for a Santa who’d rather post it. Only you, your Santa and the organisers can see this. Nobody else in the exchange can.</p>
+        <Field label="Your address">
+          <AutoTextarea value={form.shippingAddress} onInput={set('shippingAddress')} onBlur={save} maxLength={400} placeholder={'Name\nStreet\nTown, State ZIP'} autocomplete="shipping street-address" />
+        </Field>
+      </section>
+
       <Ideas ideas={me.ideas} name={firstName(me.name)} />
+
+      <Wishlists links={me.wishlists} />
 
       {cropFile && <PhotoCropper file={cropFile} onCancel={() => setCropFile(null)} onDone={onPhoto} />}
 
@@ -282,4 +293,107 @@ function IdeaSheet({ idea, onClose, onSaved }) {
       </form>
     </BottomSheet>
   );
+}
+
+// ---------------------------------------------------------------------------
+const MAX_LISTS = 5;
+
+function Wishlists({ links: initial }) {
+  const [links, setLinks] = useState(initial || []);
+  const [editing, setEditing] = useState(null); // { index } or { index: -1 } for new
+  useEffect(() => setLinks(initial || []), [initial]);
+
+  const saveAll = async (next) => {
+    const out = await put('/me/wishlists', { links: next.map(({ url, label }) => ({ url, label })) });
+    setLinks(out.wishlists);
+    refreshMe();
+    return out.wishlists;
+  };
+
+  return (
+    <section class="sheet ideas-sheet" aria-labelledby="lists-h">
+      <div class="row">
+        <h2 id="lists-h">Wishlists elsewhere</h2>
+        <span class="spacer" />
+        {links.length > 0 && <span class="small muted">{links.length} of {MAX_LISTS}</span>}
+      </div>
+      <p class="small muted">Already keep a list on Amazon, Target, Etsy or Walmart? Link it here and your Santa can shop straight from it.</p>
+      {links.length > 0 && (
+        <ul class="wishlist-list editable">
+          {links.map((w, i) => (
+            <li key={w.id || w.url}>
+              <div class="wishlist">
+                <StoreMark store={w.store} />
+                <span class="wishlist-text">
+                  <b>{wishlistTitle(w)}</b>
+                  <a class="small muted" href={w.url} target="_blank" rel="noopener noreferrer">{hostOfUrl(w.url)}</a>
+                </span>
+                <button class="icon-btn" onClick={() => setEditing({ index: i })} aria-label={`Edit ${wishlistTitle(w)}`}><IconPencil /></button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {links.length < MAX_LISTS
+        ? <button class="btn block quiet" onClick={() => setEditing({ index: -1 })} style={{ marginTop: '16px' }}><IconLink /> Link a wishlist</button>
+        : <p class="small muted" style={{ marginTop: '12px' }}>That’s the most we can hold. Remove one to add another.</p>}
+      {editing && (
+        <WishlistSheet
+          link={editing.index >= 0 ? links[editing.index] : null}
+          onClose={() => setEditing(null)}
+          onSave={async (row) => {
+            const next = editing.index >= 0 ? links.map((w, i) => (i === editing.index ? row : w)) : [...links, row];
+            await saveAll(next);
+            buzz(10); toast(editing.index >= 0 ? 'List saved' : 'List linked');
+            setEditing(null);
+          }}
+          onRemove={async () => { await saveAll(links.filter((_, i) => i !== editing.index)); toast('Removed'); setEditing(null); }}
+        />
+      )}
+    </section>
+  );
+}
+
+function WishlistSheet({ link, onClose, onSave, onRemove }) {
+  const [f, setF] = useState({ url: link?.url || '', label: link?.label || '' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const looksHttp = /^http:\/\//i.test(f.url.trim());
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true); setError(null);
+    try { await onSave({ url: f.url.trim(), label: f.label.trim() }); }
+    catch (err) { setError(err.message); setBusy(false); }
+  };
+  const remove = async () => {
+    setBusy(true);
+    try { await onRemove(); } catch (err) { setError(err.message); setBusy(false); }
+  };
+  return (
+    <BottomSheet onClose={onClose} label={link ? 'Edit wishlist link' : 'Link a wishlist'}>
+      <form onSubmit={submit} class="idea-form">
+        <h2>{link ? 'Edit this list' : 'Link a wishlist'}</h2>
+        <p class="small muted">In the store’s app, open your list, tap Share, then Copy Link, and paste it here.</p>
+        <Field label="Link" error={looksHttp ? 'It needs to start with https://' : null} hint="Amazon, Target, Etsy, Walmart or any https:// list.">
+          <input class="input" type="url" inputmode="url" value={f.url} onInput={(e) => setF({ ...f, url: e.currentTarget.value })} placeholder="https://www.amazon.com/hz/wishlist/…" autocapitalize="none" autocorrect="off" spellcheck={false} required maxLength={600} />
+        </Field>
+        <Field label="Name it (optional)" hint="Like “Books” or “Kitchen stuff”.">
+          <input class="input" value={f.label} onInput={(e) => setF({ ...f, label: e.currentTarget.value })} maxLength={40} placeholder={STORE_NAMES[storeGuess(f.url)] ? `${STORE_NAMES[storeGuess(f.url)]} wishlist` : 'My wishlist'} />
+        </Field>
+        {error && <p class="error-line" role="alert">{error}</p>}
+        <button class="btn block" type="submit" disabled={busy || !f.url.trim() || looksHttp}>{link ? 'Save list' : 'Add this list'}</button>
+        {link && <button type="button" class="link danger" onClick={remove} disabled={busy}><IconTrash style={{ width: '18px', verticalAlign: '-3px' }} /> Remove this list</button>}
+      </form>
+    </BottomSheet>
+  );
+}
+
+// A rough client-side guess, only for the placeholder. The server decides for real.
+function storeGuess(url) {
+  const h = hostOfUrl(/^https?:\/\//i.test(url) ? url : `https://${url}`).toLowerCase();
+  if (/(^|\.)(amazon\.[a-z.]+|amzn\.(to|com)|a\.co)$/.test(h)) return 'amazon';
+  if (/(^|\.)target\.com$/.test(h)) return 'target';
+  if (/(^|\.)etsy\.(com|me)$/.test(h)) return 'etsy';
+  if (/(^|\.)walmart\.(com|ca)$/.test(h)) return 'walmart';
+  return null;
 }

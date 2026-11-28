@@ -5,6 +5,7 @@ import { saveProfilePhoto, deletePhoto, MAX_UPLOAD_BYTES } from '../lib/images.j
 import { unfurl, normaliseUrl } from '../lib/unfurl.js';
 import { sleepsToChristmas } from '../lib/time.js';
 import { PROFILE_FIELDS, INSTAGRAM_RE } from '../services.js';
+import { parseWishlists } from '../lib/wishlist.js';
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_UPLOAD_BYTES, files: 1, fields: 5 } });
 const clean = (v, max) => {
@@ -19,7 +20,6 @@ export function meRoutes({ db, config, svc, limiters, requireUser }) {
 
   r.get('/me', (req, res) => {
     const p = req.person;
-    const ideas = svc.ideasOf(p.id);
     // Questions where I'm the recipient: the giver's identity never leaves the server.
     const groups = svc.groupsFor(p.id);
     const inbox = groups.filter((g) => g.drawn).map((g) => {
@@ -27,7 +27,7 @@ export function meRoutes({ db, config, svc, limiters, requireUser }) {
       return pairing ? { groupId: g.id, groupName: g.name, thread: svc.threadOf(pairing.id) } : null;
     }).filter((t) => t && t.thread.length);
     res.json({
-      me: { ...svc.tagOf(p), email: p.email, isAdmin: !!p.is_admin, completeness: svc.completeness(p, ideas.length) },
+      me: { ...svc.ownTagOf(p), email: p.email, isAdmin: !!p.is_admin, completeness: svc.completeness(p) },
       countdown: sleepsToChristmas(config.tz),
       groups,
       inbox,
@@ -46,10 +46,31 @@ export function meRoutes({ db, config, svc, limiters, requireUser }) {
       updates.instagram = updates.instagram.replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/\/.*$/, '');
       if (!INSTAGRAM_RE.test(updates.instagram)) return res.status(400).json({ error: 'That doesn’t look like an Instagram handle. Letters, numbers, dots and underscores only.', field: 'instagram' });
     }
+    if (updates.shipping_address) {
+      // Keep the lines, lose the stray whitespace and blank runs.
+      updates.shipping_address = updates.shipping_address.replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/[\t ]+/g, ' ').trim())
+        .join('\n').replace(/\n{2,}/g, '\n').trim().split('\n').slice(0, 8).join('\n') || null;
+    }
     if ('name' in updates && !updates.name) return res.status(400).json({ error: 'Your name can’t be blank.', field: 'name' });
     const keys = Object.keys(updates);
     if (keys.length) db.prepare(`UPDATE people SET ${keys.map((k) => `${k} = @${k}`).join(', ')} WHERE id = @id`).run({ ...updates, id: req.person.id });
-    res.json({ me: svc.tagOf(svc.getPerson(req.person.id)) });
+    res.json({ me: svc.ownTagOf(svc.getPerson(req.person.id)) });
+  });
+
+  // ---- wishlists elsewhere (Amazon, Target, Etsy...) -----------------------------
+  // The whole list is sent each time; order is kept.
+  r.put('/me/wishlists', limiters.write, (req, res) => {
+    const parsed = parseWishlists(req.body?.links);
+    if (parsed.error) return res.status(400).json({ error: parsed.error, field: 'wishlists', index: parsed.index });
+    const at = new Date().toISOString();
+    const had = svc.countsOf(req.person.id).wishlists;
+    db.transaction(() => {
+      db.prepare('DELETE FROM wishlist_links WHERE person_id = ?').run(req.person.id);
+      const ins = db.prepare('INSERT INTO wishlist_links (id, person_id, url, label, position, created_at) VALUES (?, ?, ?, ?, ?, ?)');
+      parsed.links.forEach((l, i) => ins.run(newId(), req.person.id, l.url, l.label, i, at));
+    })();
+    if (!had && parsed.links.length) svc.log('ideas', `${req.person.name} added a wishlist link`, req.person.id);
+    res.json({ wishlists: svc.wishlistsOf(req.person.id) });
   });
 
   r.post('/me/photo', limiters.upload, upload.single('photo'), async (req, res) => {

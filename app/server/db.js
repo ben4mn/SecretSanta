@@ -164,6 +164,20 @@ const MIGRATIONS = [
     value TEXT NOT NULL
   );
   `,
+  // 2: shipping address (seen by the person, their Santa and admins) and outside wishlist links.
+  `
+  ALTER TABLE people ADD COLUMN shipping_address TEXT;
+
+  CREATE TABLE wishlist_links (
+    id TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    url TEXT NOT NULL,
+    label TEXT,
+    position INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX wishlist_links_person ON wishlist_links(person_id, position);
+  `,
 ];
 
 export function openDb(dbPath) {

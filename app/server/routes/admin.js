@@ -16,14 +16,16 @@ export function adminRoutes({ db, config, svc, requireAdmin }) {
   // ---- people -----------------------------------------------------------------
   function statusOf(p) {
     const creds = db.prepare('SELECT id, device_label, created_at, last_used_at FROM credentials WHERE person_id = ? AND revoked_at IS NULL ORDER BY created_at').all(p.id);
-    const ideas = svc.ideasOf(p.id).length;
-    const pct = svc.completeness(p, ideas);
+    const counts = svc.countsOf(p.id);
+    const ideas = counts.ideas;
+    const pct = svc.completeness(p, counts);
     const invite = db.prepare('SELECT * FROM invites WHERE person_id = ? ORDER BY id DESC LIMIT 1').get(p.id);
     let text; let tone;
     if (creds.length) {
       if (pct === 100) { text = `All set, ${ideas} gift idea${ideas === 1 ? '' : 's'}`; tone = 'done'; }
       else {
-        const missing = !ideas ? 'no gift ideas yet' : !p.photo ? 'no photo yet' : !p.about ? 'nothing about them yet' : 'a few blanks left';
+        const missing = !ideas && !counts.wishlists ? 'no gift ideas yet' : !p.photo ? 'no photo yet' : !p.about ? 'nothing about them yet'
+          : !p.shipping_address ? 'no shipping address yet' : !counts.wishlists ? 'no wishlist links yet' : 'a few blanks left';
         text = `Signed in, tag ${pct}% done, ${missing}`; tone = 'partway';
       }
     } else if (!invite) { text = 'Not invited yet'; tone = 'todo'; }
@@ -31,12 +33,14 @@ export function adminRoutes({ db, config, svc, requireAdmin }) {
     else if (invite.expires_at < new Date().toISOString()) { text = `Invite expired ${ago(invite.expires_at)}, send a new one`; tone = 'todo'; }
     else if (invite.opened_at) { text = `Opened their invite ${ago(invite.opened_at)}, hasn’t finished`; tone = 'partway'; }
     else { text = `Invited ${ago(invite.created_at)}, hasn’t opened`; tone = 'waiting'; }
-    return { text, tone, completeness: pct, ideas, passkeys: creds.map((c) => ({ id: c.id, device: c.device_label, addedAt: c.created_at, lastUsed: c.last_used_at })) };
+    return { text, tone, completeness: pct, ideas, wishlists: counts.wishlists, passkeys: creds.map((c) => ({ id: c.id, device: c.device_label, addedAt: c.created_at, lastUsed: c.last_used_at })) };
   }
 
   const personOut = (p) => ({
     id: p.id, name: p.name, email: p.email, isAdmin: !!p.is_admin, photo: svc.photoUrl(p),
     joinedAt: p.joined_at, lastSeenAt: p.last_seen_at,
+    // Admins may see the address and outside lists (never anyone's pairing).
+    address: p.shipping_address || null, wishlists: svc.wishlistsOf(p.id),
     groups: db.prepare('SELECT g.id, g.name FROM memberships m JOIN groups g ON g.id = m.group_id WHERE m.person_id = ? AND g.archived_at IS NULL ORDER BY g.name').all(p.id),
     status: statusOf(p),
     invite: svc.currentInviteUrl(p.id),
@@ -276,7 +280,7 @@ export function adminRoutes({ db, config, svc, requireAdmin }) {
     for (const p of people) {
       const first = p.name.split(' ')[0];
       const hasPasskey = !!db.prepare('SELECT 1 FROM credentials WHERE person_id = ? AND revoked_at IS NULL').get(p.id);
-      const ideas = svc.ideasOf(p.id).length;
+      const { ideas, wishlists } = svc.countsOf(p.id);
       let reason; let message;
       if (!hasPasskey) {
         const invite = svc.currentInviteUrl(p.id);
@@ -284,9 +288,9 @@ export function adminRoutes({ db, config, svc, requireAdmin }) {
         message = invite
           ? `Hi ${first}! The Secret Santa elves are waiting on you. Tap this to make your gift tag (it takes a minute): ${invite.url}`
           : null;
-      } else if (!ideas) {
-        reason = 'No gift ideas yet';
-        message = `Hi ${first}! Your Secret Santa is staring at a blank list. Add a couple of gift ideas when you get a sec: ${config.origin}`;
+      } else if (!ideas && !wishlists) {
+        reason = 'No gift ideas or wishlists yet';
+        message = `Hi ${first}! Your Secret Santa is staring at a blank list. Add a couple of gift ideas, or paste a link to your Amazon or Target wishlist, when you get a sec: ${config.origin}/me`;
       } else if (!p.photo) {
         reason = 'No photo yet';
         message = `Hi ${first}! Your gift tag is missing a face. Pop a photo on it: ${config.origin}/me`;

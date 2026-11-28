@@ -4,6 +4,7 @@ import { navigate } from '../lib/router.js';
 import { shareText } from '../lib/share.js';
 import { Avatar, BottomSheet, Field, Loading, TopBar, toast, firstName } from '../components/ui.jsx';
 import { IconPlus, IconShare, IconClose, IconSeal, IconTick } from '../components/icons.jsx';
+import { WishlistLinks } from '../components/Wishlists.jsx';
 import { Parcel } from './Home.jsx';
 import { buzz } from '../lib/motion.js';
 
@@ -174,6 +175,19 @@ export function PersonDetail({ id }) {
           </div>
         </div>
       </div>
+
+      {(p.address || p.wishlists?.length > 0) && (
+        <section class="sheet stack">
+          {p.address && (
+            <div class="ship-to">
+              <p class="ship-to-label"><span class="hand">Ship to</span></p>
+              <address>{p.address}</address>
+              <p class="small muted">Only {firstName(p.name)}, their Santa and admins see this.</p>
+            </div>
+          )}
+          <WishlistLinks links={p.wishlists} heading="Wishlists elsewhere" />
+        </section>
+      )}
 
       <section class="sheet stack">
         <h3>Their link</h3>

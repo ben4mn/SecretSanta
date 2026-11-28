@@ -1,15 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
-import { get, post, put } from '../lib/api.js';
+import { get, post } from '../lib/api.js';
 import { refreshMe } from '../store.js';
-import { paperFor } from '../lib/pattern.js';
 import { GiftBox } from '../components/GiftBox.jsx';
 import { Confetti } from '../components/Confetti.jsx';
 import { Avatar, Loading, TopBar, firstName, toast, AutoTextarea, Snow } from '../components/ui.jsx';
-import { IconStar, IconTick, IconQuestion } from '../components/icons.jsx';
+import { IconQuestion } from '../components/icons.jsx';
+import { PersonTag, IdeaList } from '../components/PersonTag.jsx';
 import { Parcel } from './Home.jsx';
 import { buzz } from '../lib/motion.js';
-
-const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
 
 export function Gift({ groupId }) {
   const [data, setData] = useState(null);
@@ -33,6 +31,7 @@ export function Gift({ groupId }) {
           <Parcel id={group.id} size={120} />
           <h1>Not yet!</h1>
           <p class="table-muted">{group.milestone.text}. We’ll put a wrapped gift right here when it’s time.</p>
+          <a class="btn small quiet" href={`/group/${groupId}`}>Browse everyone’s tags</a>
         </div>
       </>
     );
@@ -67,113 +66,18 @@ export function Gift({ groupId }) {
       ) : (
         <>
           {celebrate && <Confetti originY={0.18} pieces={80} />}
-          <RecipientTag group={group} recipient={r} fresh={celebrate} />
-          <Ideas groupId={groupId} ideas={r.ideas} name={firstName(r.name)} />
+          <PersonTag group={group} person={r} fresh={celebrate} askable />
+          <IdeaList groupId={groupId} ideas={r.ideas} wishlists={r.wishlists} name={firstName(r.name)} canTick />
           <Questions groupId={groupId} thread={gift.thread} name={firstName(r.name)} onChange={(thread) => setData({ ...data, gift: { ...gift, thread } })} />
           <div class="center on-table" style={{ marginTop: '22px' }}>
             <button class="link table-muted" onClick={() => { setReplay(true); setRevealed(false); setCelebrate(false); }}>Unwrap it again</button>
           </div>
+          <div class="center on-table">
+            <a class="link table-muted" href={`/group/${groupId}`}>See everyone’s tags in {group.name}</a>
+          </div>
         </>
       )}
     </>
-  );
-}
-
-function RecipientTag({ group, recipient: r, fresh }) {
-  const paper = paperFor(r.id, 30);
-  const sizes = Object.entries(r.sizes).filter(([, v]) => v);
-  const favs = [['Colours', r.favourites.colours], ['Treats', r.favourites.snacks], ['Stores', r.favourites.stores]].filter(([, v]) => v);
-  return (
-    <div class={`tag-wrap recipient ${fresh ? 'fresh' : ''}`}>
-      <article class="tag recipient-tag">
-        <div class="paper-strip" style={{ backgroundImage: paper.css, backgroundColor: paper.paper }} aria-hidden="true" />
-        <div class="recipient-head">
-          <Avatar person={r} size={128} />
-          <p class="to-line"><span class="hand">To:</span></p>
-          <h1 class="big-name">{r.name}</h1>
-          {r.instagram && <a class="insta" href={`https://instagram.com/${encodeURIComponent(r.instagram)}`} target="_blank" rel="noopener noreferrer">@{r.instagram}</a>}
-          <p class="small muted budget-line">{group.budget ? `$${group.budget} limit, ` : ''}{group.milestone.text.replace(/^Exchange /, 'exchange ')}</p>
-        </div>
-
-        {r.about ? <p class="about">{r.about}</p> : <p class="about muted">{firstName(r.name)} hasn’t written anything about themselves yet. A mystery! You can ask them something below.</p>}
-
-        {sizes.length > 0 && (
-          <>
-            <hr class="rule" />
-            <h3>Sizes</h3>
-            <dl class="sizes">
-              {sizes.map(([k, v]) => <div key={k}><dt>{k[0].toUpperCase() + k.slice(1)}</dt><dd>{v}</dd></div>)}
-            </dl>
-          </>
-        )}
-        {favs.length > 0 && (
-          <>
-            <hr class="rule" />
-            <h3>Favourite things</h3>
-            <dl class="favs">
-              {favs.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-            </dl>
-          </>
-        )}
-        {r.pleaseNo && (
-          <>
-            <hr class="rule" />
-            <h3>Please, no</h3>
-            <p class="please-no-text">{r.pleaseNo}</p>
-          </>
-        )}
-      </article>
-    </div>
-  );
-}
-
-function Ideas({ groupId, ideas: initial, name }) {
-  const [ideas, setIdeas] = useState(initial);
-  const sorted = [...ideas].sort((a, b) => (b.starred - a.starred));
-  const toggle = async (idea) => {
-    const gotIt = !idea.gotIt;
-    buzz(gotIt ? [10, 30, 10] : 6);
-    setIdeas(ideas.map((i) => (i.id === idea.id ? { ...i, gotIt } : i)));
-    try { await put(`/groups/${groupId}/ideas/${idea.id}/got-it`, { gotIt }); }
-    catch (e) { toast(e.message); setIdeas(ideas); }
-  };
-  return (
-    <section class="sheet ideas-sheet" aria-labelledby="their-ideas">
-      <h2 id="their-ideas">{name}’s wish list</h2>
-      {ideas.length === 0 ? (
-        <div class="empty-ideas">
-          <p class="hand">Hmm…</p>
-          <p class="muted">No ideas yet. Ask {name} a question below, or check back. We’ll keep this list up to date.</p>
-        </div>
-      ) : (
-        <>
-          <p class="small muted">Tick what you’ve bought. Only you can see the ticks.</p>
-          <ol class="idea-list">
-            {sorted.map((idea) => (
-              <li key={idea.id} class={`idea ${idea.starred ? 'starred' : ''} ${idea.gotIt ? 'got' : ''}`}>
-                {idea.linkImage ? <img class="idea-img" src={idea.linkImage} alt="" loading="lazy" referrerpolicy="no-referrer" /> : <span class="idea-img blank" aria-hidden="true"><IconStar filled={idea.starred} /></span>}
-                <div class="idea-body">
-                  {idea.starred && <p class="really"><IconStar filled /> Really wants this</p>}
-                  <p class="idea-title">{idea.url ? <a href={idea.url} target="_blank" rel="noopener noreferrer">{idea.title}</a> : idea.title}</p>
-                  {(idea.price || idea.url) && (
-                    <p class="idea-meta small">
-                      {idea.price && <span class="price">{idea.price}</span>}
-                      {idea.url && <a href={idea.url} target="_blank" rel="noopener noreferrer" class="muted">{hostOf(idea.url)}</a>}
-                    </p>
-                  )}
-                  {idea.note && <p class="small idea-note">{idea.note}</p>}
-                </div>
-                <label class="check got-it" title="Only you can see this">
-                  <input type="checkbox" checked={!!idea.gotIt} onChange={() => toggle(idea)} />
-                  <span class="box"><IconTick /></span>
-                  <span class="sr-only">Got it</span>
-                </label>
-              </li>
-            ))}
-          </ol>
-        </>
-      )}
-    </section>
   );
 }
 

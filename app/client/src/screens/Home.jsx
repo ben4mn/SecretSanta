@@ -87,7 +87,7 @@ function Exchange({ g }) {
       <div class="exchange-body">
         <h3>{g.name}</h3>
         <p class="table-muted small">
-          {g.budget ? <>${g.budget} limit. </> : null}{g.members.length} people.
+          {g.budget ? <>${g.budget} limit. </> : null}<a class="members-link" href={`/group/${g.id}`}>{g.members.length} people, see their tags</a>
         </p>
         <p class={`milestone ms-${m.kind}`}>{m.text}{m.days > 1 && m.kind === 'exchange' && !g.exchangeDate.endsWith('-12-25') ? `, in ${m.days} days` : ''}</p>
         {g.theme && <p class="theme small">“{g.theme}”</p>}
@@ -165,7 +165,7 @@ export function Home({ data }) {
             <span class="progress-ring" style={{ '--p': pct }} aria-hidden="true"><span>{pct}%</span></span>
             <span>
               <b>{pct < 40 ? 'Your gift tag is nearly blank.' : 'Your gift tag is coming along.'}</b>
-              <span class="table-muted small"> {me.ideas.length ? 'A photo and a few details help your Santa.' : 'Add a gift idea or two so your Santa isn’t guessing.'}</span>
+              <span class="table-muted small"> {me.ideas.length || me.wishlists?.length ? 'A photo and a few details help your Santa.' : 'Add a gift idea or two so your Santa isn’t guessing.'}</span>
             </span>
           </a>
         )}
