@@ -8,12 +8,13 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "node --watch server/index.js",
+    "dev": "node --env-file-if-exists=.env --watch server/index.js",
     "dev:client": "vite",
     "build": "vite build",
-    "start": "node server/index.js",
-    "seed": "node server/seed.js",
-    "test": "node --test --test-concurrency=1 test/*.test.js"
+    "start": "node --env-file-if-exists=.env server/index.js",
+    "seed": "node --env-file-if-exists=.env server/seed.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "icons": "node scripts/icons.js"
   },
   "dependencies": {
     "@simplewebauthn/server": "13.3.3",

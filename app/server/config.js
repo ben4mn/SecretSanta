@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 export function loadConfig(overrides = {}) {
   const env = { ...process.env, ...overrides };
   const production = env.NODE_ENV === 'production';
-  const dataDir = env.DATA_DIR || (production ? '/data' : path.resolve('data'));
+  const dataDir = path.resolve(env.DATA_DIR || (production ? '/data' : 'data'));
   const origin = (env.ORIGIN || (production ? 'https://4manss.com' : 'http://localhost:3000')).replace(/\/$/, '');
 
   const config = {
@@ -19,8 +19,8 @@ export function loadConfig(overrides = {}) {
     rpName: env.RP_NAME || 'Foreman Secret Santa',
     tz: env.TZ || 'America/Chicago',
     dataDir,
-    dbPath: env.DB_PATH || path.join(dataDir, 'santa.db'),
-    uploadsDir: env.UPLOADS_DIR || path.join(dataDir, 'uploads'),
+    dbPath: env.DB_PATH ? path.resolve(env.DB_PATH) : path.join(dataDir, 'santa.db'),
+    uploadsDir: env.UPLOADS_DIR ? path.resolve(env.UPLOADS_DIR) : path.join(dataDir, 'uploads'),
     // 32-byte key (hex or base64) used to encrypt pairings at rest.
     pairingKey: env.PAIRING_KEY || '',
     adminBootstrapToken: env.ADMIN_BOOTSTRAP_TOKEN || '',
@@ -34,7 +34,7 @@ export function loadConfig(overrides = {}) {
     trustProxy: env.TRUST_PROXY ?? (production ? '1' : ''),
     schedulerIntervalMs: Number(env.SCHEDULER_INTERVAL_MS || 30_000),
     disableScheduler: env.DISABLE_SCHEDULER === '1',
-    clientDir: env.CLIENT_DIR || path.resolve('dist'),
+    clientDir: path.resolve(env.CLIENT_DIR || 'dist'),
     unfurlAllowPrivate: env.UNFURL_ALLOW_PRIVATE === '1' && !production,
   };
 
