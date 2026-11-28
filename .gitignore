@@ -1,3 +1,13 @@
 .DS_Store
 .claude/
 Instructions.txt
+node_modules/
+dist/
+data/
+.env
+.env.*
+!.env.example
+*.db
+*.db-*
+credentials.json
+.agent-status/

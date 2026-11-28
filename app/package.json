@@ -1,0 +1,45 @@
+{
+  "name": "foreman-secret-santa",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Foreman Secret Santa 2026 - a hand-made Christmas exchange PWA",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node --watch server/index.js",
+    "dev:client": "vite",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "seed": "node server/seed.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js"
+  },
+  "dependencies": {
+    "@simplewebauthn/server": "13.3.3",
+    "better-sqlite3": "12.11.1",
+    "express": "5.1.0",
+    "express-rate-limit": "7.5.1",
+    "multer": "2.5.0",
+    "nodemailer": "10.6.1",
+    "sharp": "0.35.5",
+    "undici": "7.30.2",
+    "web-push": "3.6.7"
+  },
+  "devDependencies": {
+    "@fontsource-variable/fraunces": "5.2.8",
+    "@fontsource/alegreya-sans": "5.2.8",
+    "@fontsource/reenie-beanie": "5.2.8",
+    "@preact/preset-vite": "2.10.2",
+    "@simplewebauthn/browser": "13.2.2",
+    "preact": "10.29.8",
+    "supertest": "7.1.4",
+    "vite": "6.4.6"
+  },
+  "allowScripts": {
+    "better-sqlite3@12.11.1": true,
+    "sharp@0.35.5": true,
+    "esbuild@0.25.12": true,
+    "fsevents@2.3.3": false
+  }
+}
